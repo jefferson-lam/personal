@@ -1,0 +1,18 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { getBuilding, type Building } from '../../lib/content';
+
+export async function getStaticPaths() {
+  return (await getBuilding()).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props as { entry: Building };
+const { Content } = await render(entry);
+const d = entry.data.date;
+const meta = [`${d.getUTCFullYear()} · ${String(d.getUTCMonth() + 1).padStart(2, '0')}`, entry.data.category, entry.data.status].filter(Boolean).join(' · ');
+---
+<Base title={entry.data.title} description={entry.data.description} back={{ href: '/building/', label: 'Building' }} wide>
+  <h1>{entry.data.title}</h1>
+  <p class="date">{meta}</p>
+  <article class="prose"><Content /></article>
+</Base>

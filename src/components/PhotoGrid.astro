@@ -1,0 +1,76 @@
+---
+import { Image, getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  photos: { src: ImageMetadata; caption?: string }[];
+}
+const { photos } = Astro.props;
+const items = await Promise.all(
+  photos.map(async (p, i) => {
+    const full = await getImage({ src: p.src, width: Math.min(p.src.width, 2000), format: 'webp' });
+    const name = p.caption ?? p.src.src.split('/').pop()?.split('?')[0]?.replace(/\.[a-z0-9]+$/i, '') ?? `Photo ${i + 1}`;
+    return { ...p, full: full.src, name };
+  }),
+);
+---
+<div class="grid" data-grid>
+  {items.map((p) => (
+    <a class="tile" href={p.full} data-caption={p.caption ?? ''}>
+      <Image src={p.src} alt={p.caption ?? ''} width={480} height={480} fit="cover" loading="lazy" />
+      <span class="cap">{p.name}</span>
+    </a>
+  ))}
+</div>
+
+<div class="lightbox" hidden data-lightbox role="dialog" aria-modal="true" aria-label="Photo">
+  <button class="close" type="button" data-close>Close</button>
+  <button class="prev" type="button" data-prev aria-label="Previous photo">←</button>
+  <button class="next" type="button" data-next aria-label="Next photo">→</button>
+  <figure><img alt="" data-img /><figcaption data-cap></figcaption></figure>
+</div>
+
+<script>
+  const grid = document.querySelector<HTMLElement>('[data-grid]');
+  const box = document.querySelector<HTMLElement>('[data-lightbox]');
+  if (grid && box) {
+    const tiles = [...grid.querySelectorAll<HTMLAnchorElement>('.tile')];
+    const img = box.querySelector<HTMLImageElement>('[data-img]')!;
+    const cap = box.querySelector<HTMLElement>('[data-cap]')!;
+    let index = 0;
+    let opener: HTMLElement | null = null;
+    const show = (i: number) => {
+      index = (i + tiles.length) % tiles.length;
+      const t = tiles[index];
+      img.src = t.href;
+      img.alt = t.dataset.caption ?? '';
+      cap.textContent = t.dataset.caption ?? '';
+    };
+    const close = () => { box.hidden = true; opener?.focus(); };
+    tiles.forEach((t, i) =>
+      t.addEventListener('click', (e) => {
+        e.preventDefault();
+        opener = t;
+        show(i);
+        box.hidden = false;
+        box.querySelector<HTMLElement>('[data-close]')!.focus();
+      }),
+    );
+    box.querySelector('[data-close]')!.addEventListener('click', close);
+    box.querySelector('[data-prev]')!.addEventListener('click', () => show(index - 1));
+    box.querySelector('[data-next]')!.addEventListener('click', () => show(index + 1));
+    box.addEventListener('click', (e) => { if (e.target === box) close(); });
+    document.addEventListener('keydown', (e) => {
+      if (box.hidden) return;
+      if (e.key === 'Escape') close();
+      if (e.key === 'ArrowLeft') show(index - 1);
+      if (e.key === 'ArrowRight') show(index + 1);
+    });
+    const toggle = document.querySelector<HTMLButtonElement>('[data-list-toggle]');
+    toggle?.addEventListener('click', () => {
+      const on = toggle.getAttribute('aria-pressed') !== 'true';
+      toggle.setAttribute('aria-pressed', String(on));
+      grid.classList.toggle('list', on);
+    });
+  }
+</script>

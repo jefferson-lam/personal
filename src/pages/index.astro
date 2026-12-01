@@ -1,0 +1,36 @@
+---
+import Base from '../layouts/Base.astro';
+import Clock from '../components/Clock.astro';
+import { SITE } from '../site';
+import { getWriting, getBuilding, isPhotos } from '../lib/content';
+
+const writing = (await getWriting()).slice(0, SITE.homeWriting);
+const building = (await getBuilding()).slice(0, SITE.homeBuilding);
+---
+<Base>
+  <h1>{SITE.name}</h1>
+  <Clock />
+  <p class="lede">{SITE.intro}</p>
+  {SITE.now && <p class="lede">{SITE.now}</p>}
+
+  <div class="cols">
+    <div class="col">
+      <h2>Building</h2>
+      {building.map((b) => (
+        <a class="item" href={`/building/${b.id}/`}><span class="ul">{b.data.title}</span><span class="d">{b.data.description}</span></a>
+      ))}
+      <a class="item" href="/building/"><span class="ul">All building</span><span class="d">Notes on how I implemented things.</span></a>
+    </div>
+    <div class="col">
+      <h2>Writing</h2>
+      {writing.map((w) => (
+        <a class="item" href={`/writing/${w.id}/`}><span class="ul">{w.data.title}</span><span class="d">{w.data.description}</span></a>
+      ))}
+      <a class="item" href="/writing/"><span class="ul">All writing</span><span class="d">Thoughts and photos.</span></a>
+    </div>
+  </div>
+
+  <footer class="foot">
+    {SITE.links.map((l) => <a href={l.href}>{l.label}</a>)}
+  </footer>
+</Base>
