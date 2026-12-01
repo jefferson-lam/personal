@@ -76,10 +76,13 @@ How it works.
 
 Live demos are Astro components in `src/components/demos/`. See `MagneticToggle.astro` for an example.
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare Workers)
 
-1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repository.
-2. Build settings: framework preset **Astro**, build command `npm run build`, output directory `dist`. Production branch `main`.
-3. After the first deploy, open the project's **Custom domains** tab and add `jeffersonlam.me` (and `www.jeffersonlam.me` if you want it). Because the domain is already on Cloudflare, the DNS records are created for you.
+The site deploys as a Cloudflare Worker that serves the static files in `dist/` (configured in `wrangler.jsonc`).
 
-Every push to `main` deploys automatically, and every other branch gets a preview URL.
+1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick this repository.
+2. Build command `npm run build`, deploy command `npx wrangler deploy`, root directory `/`.
+3. The Worker's name in Cloudflare must match `"name"` in `wrangler.jsonc` (currently `personal`). Change one of them if they differ.
+4. Under the Worker's **Settings → Domains & Routes**, add the custom domain `jeffersonlam.me`. Because the domain is already on Cloudflare, DNS is set up for you.
+
+Every push to `main` deploys automatically.
