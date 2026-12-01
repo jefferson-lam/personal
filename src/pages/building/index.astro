@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getBuilding, type Building } from '../../lib/content';
+
+const entries = await getBuilding();
+const byCategory = new Map<string, Building[]>();
+for (const e of entries) byCategory.set(e.data.category, [...(byCategory.get(e.data.category) ?? []), e]);
+---
+<Base title="Building" back={{ href: '/', label: 'Index' }} wide>
+  <h1>Building</h1>
+  <p class="sub">How I implemented interfaces, tools and small systems.</p>
+  <div class="cols three">
+    {[...byCategory].map(([category, list]) => (
+      <div class="col">
+        <h2>{category}</h2>
+        {list.map((e) => (
+          <a class="item" href={`/building/${e.id}/`}>
+            <span class="ul">{e.data.title}</span>{e.data.status && <span class="status">{e.data.status}</span>}
+            <span class="d">{e.data.description}</span>
+          </a>
+        ))}
+      </div>
+    ))}
+  </div>
+</Base>

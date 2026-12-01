@@ -1,0 +1,49 @@
+---
+interface Props { options?: string[] }
+const { options = ['Writing', 'Building', 'Photos'] } = Astro.props;
+---
+<div class="mt">
+  <p class="mt-cap">Try it. Click between the options.</p>
+  <div class="mt-seg" role="group" aria-label="Magnetic toggle demo">
+    <span class="mt-pill" aria-hidden="true"></span>
+    {options.map((o, i) => <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>{o}</button>)}
+  </div>
+</div>
+
+<style>
+  .mt { display: grid; justify-items: center; }
+  .mt-cap { font-size: 12px; color: var(--muted); margin: 0 0 28px; }
+  .mt-seg { position: relative; display: inline-grid; grid-auto-flow: column; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .mt-seg button { position: relative; z-index: 1; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 7px 16px; border-radius: 999px; cursor: pointer; transition: color .2s; }
+  .mt-seg button[aria-pressed='true'] { color: var(--bg); }
+  .mt-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 999px; background: var(--fg); transition: transform .45s cubic-bezier(.2, .9, .25, 1.15), width .45s cubic-bezier(.2, .9, .25, 1.15); }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.mt-seg').forEach((seg) => {
+    const pill = seg.querySelector<HTMLElement>('.mt-pill')!;
+    const buttons = [...seg.querySelectorAll<HTMLButtonElement>('button')];
+    const place = (b: HTMLButtonElement) => {
+      pill.style.width = `${b.offsetWidth}px`;
+      pill.style.transform = `translateX(${b.offsetLeft - 4}px)`;
+    };
+    const select = (b: HTMLButtonElement) => {
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      place(b);
+    };
+    buttons.forEach((b, i) => {
+      b.addEventListener('click', () => select(b));
+      b.addEventListener('keydown', (e) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        const next = buttons[(i + step + buttons.length) % buttons.length];
+        next.focus();
+        select(next);
+      });
+    });
+    const start = () => place(buttons.find((b) => b.getAttribute('aria-pressed') === 'true') ?? buttons[0]);
+    document.fonts?.ready.then(start);
+    start();
+    window.addEventListener('resize', start);
+  });
+</script>

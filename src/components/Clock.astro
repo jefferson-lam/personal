@@ -1,0 +1,20 @@
+---
+import { SITE } from '../site';
+---
+<p class="clock" data-tz={SITE.timeZone} aria-label={`Local time, ${SITE.timeZoneLabel}`}>
+  <span class="clk">&nbsp;</span><span class="tz">{SITE.timeZoneLabel}</span>
+</p>
+<script>
+  const el = document.querySelector<HTMLElement>('.clock');
+  const out = el?.querySelector('.clk');
+  if (el && out) {
+    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: el.dataset.tz, hour: 'numeric', minute: '2-digit', hour12: true });
+    const tick = () => {
+      const parts = fmt.formatToParts(new Date());
+      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+      out.innerHTML = `${get('hour')}<span class="colon">:</span>${get('minute')} ${get('dayPeriod')}`;
+    };
+    tick();
+    setInterval(tick, 10_000);
+  }
+</script>

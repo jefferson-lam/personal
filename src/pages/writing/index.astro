@@ -1,0 +1,29 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getWriting, isPhotos, year, monthDay, type Writing } from '../../lib/content';
+
+const entries = await getWriting();
+const groups = new Map<string, Writing[]>();
+for (const e of entries) {
+  const y = year(e.data.date);
+  groups.set(y, [...(groups.get(y) ?? []), e]);
+}
+---
+<Base title="Writing" back={{ href: '/', label: 'Index' }}>
+  <h1>Writing</h1>
+  <div class="wl">
+    {[...groups].map(([y, list]) => (
+      <div class="yr-g">
+        <span class="yr">{y}</span>
+        <div class="ents">
+          {list.map((e) => (
+            <a class="ent" href={`/writing/${e.id}/`}>
+              <span class="t">{e.data.title}{isPhotos(e) && <span class="k">photos</span>}</span>
+              <span class="dt">{monthDay(e.data.date)}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+</Base>

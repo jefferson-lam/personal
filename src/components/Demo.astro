@@ -1,0 +1,6 @@
+---
+// Wrap a live demo in a Building entry: <Demo><MyThing /></Demo>
+interface Props { label?: string }
+const { label = 'demo' } = Astro.props;
+---
+<div class="demo"><span class="tag">{label}</span><div><slot /></div></div>
