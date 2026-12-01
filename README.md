@@ -74,7 +74,7 @@ Why I built it.
 How it works.
 ```
 
-Live demos are Astro components in `src/components/demos/`. See `MagneticToggle.astro` for an example.
+Live demos are Astro components in `src/components/demos/`. Until there's at least one entry, the home page and Building page show "Coming soon."
 
 ## Deploy (Cloudflare Workers)
 

@@ -16,10 +16,16 @@ const building = (await getBuilding()).slice(0, SITE.homeBuilding);
   <div class="cols">
     <div class="col">
       <h2>Building</h2>
-      {building.map((b) => (
-        <a class="item" href={`/building/${b.id}/`}><span class="ul">{b.data.title}</span><span class="d">{b.data.description}</span></a>
-      ))}
-      <a class="item" href="/building/"><span class="ul">All building</span><span class="d">Notes on how I implemented things.</span></a>
+      {building.length === 0 ? (
+        <p class="item soon">Coming soon.</p>
+      ) : (
+        <>
+          {building.map((b) => (
+            <a class="item" href={`/building/${b.id}/`}><span class="ul">{b.data.title}</span><span class="d">{b.data.description}</span></a>
+          ))}
+          <a class="item" href="/building/"><span class="ul">All building</span><span class="d">Notes on how I implemented things.</span></a>
+        </>
+      )}
     </div>
     <div class="col">
       <h2>Writing</h2>
