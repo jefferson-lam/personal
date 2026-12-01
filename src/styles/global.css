@@ -70,6 +70,7 @@ a:hover .ul, a:focus-visible .ul, .ul:hover { border-color: var(--fg); }
 .col h2 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 18px; }
 .item { display: block; margin-bottom: 20px; text-decoration: none; }
 .item .d { color: var(--muted); display: block; }
+.soon { color: var(--muted); margin: 0; }
 .item .status { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-left: 6px; }
 .foot { margin-top: 80px; display: flex; flex-wrap: wrap; gap: 18px; color: var(--faint); font-size: 12px; }
 .foot a { text-decoration: none; }

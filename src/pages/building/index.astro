@@ -9,6 +9,7 @@ for (const e of entries) byCategory.set(e.data.category, [...(byCategory.get(e.d
 <Base title="Building" back={{ href: '/', label: 'Index' }} wide>
   <h1>Building</h1>
   <p class="sub">How I implemented interfaces, tools and small systems.</p>
+  {entries.length === 0 && <p class="soon" style="margin-top:44px">Coming soon.</p>}
   <div class="cols three">
     {[...byCategory].map(([category, list]) => (
       <div class="col">
