@@ -15,9 +15,10 @@ const items = await Promise.all(
 );
 ---
 <div class="grid" data-grid>
-  {items.map((p) => (
+  {items.map((p, i) => (
     <a class="tile" href={p.full} data-caption={p.caption ?? ''}>
-      <Image src={p.src} alt={p.caption ?? ''} width={480} height={480} fit="cover" loading="lazy" />
+      {/* The first rows are on screen at load: fetch them right away, the rest as you scroll. */}
+      <Image src={p.src} alt={p.caption ?? ''} width={480} height={480} fit="cover" loading={i < 8 ? 'eager' : 'lazy'} fetchpriority={i < 4 ? 'high' : 'auto'} />
       <span class="cap">{p.name}</span>
     </a>
   ))}
@@ -39,23 +40,38 @@ const items = await Promise.all(
     const cap = box.querySelector<HTMLElement>('[data-cap]')!;
     let index = 0;
     let opener: HTMLElement | null = null;
+    // Start loading a full-size photo before it's needed: on hover/touch of a
+    // tile, and the neighbours of the one being shown.
+    const warmed = new Set<string>();
+    const warm = (i: number) => {
+      const href = tiles[(i + tiles.length) % tiles.length].href;
+      if (warmed.has(href)) return;
+      warmed.add(href);
+      const im = new Image();
+      im.decoding = 'async';
+      im.src = href;
+    };
     const show = (i: number) => {
       index = (i + tiles.length) % tiles.length;
       const t = tiles[index];
       img.src = t.href;
       img.alt = t.dataset.caption ?? '';
       cap.textContent = t.dataset.caption ?? '';
+      warm(index + 1);
+      warm(index - 1);
     };
     const close = () => { box.hidden = true; opener?.focus(); };
-    tiles.forEach((t, i) =>
+    tiles.forEach((t, i) => {
+      t.addEventListener('pointerenter', () => warm(i), { passive: true });
+      t.addEventListener('touchstart', () => warm(i), { passive: true });
       t.addEventListener('click', (e) => {
         e.preventDefault();
         opener = t;
         show(i);
         box.hidden = false;
         box.querySelector<HTMLElement>('[data-close]')!.focus();
-      }),
-    );
+      });
+    });
     box.querySelector('[data-close]')!.addEventListener('click', close);
     box.querySelector('[data-prev]')!.addEventListener('click', () => show(index - 1));
     box.querySelector('[data-next]')!.addEventListener('click', () => show(index + 1));

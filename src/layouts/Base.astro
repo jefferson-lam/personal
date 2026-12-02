@@ -1,6 +1,10 @@
 ---
 import '../styles/global.css';
 import { SITE } from '../site';
+// Preloaded so text renders in the right font on first paint, instead of the
+// fonts being discovered only after the CSS is parsed.
+import sansFont from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import monoFont from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
 
 interface Props {
   title?: string;
@@ -12,6 +16,12 @@ interface Props {
 const { title, description = SITE.description, back, wide = false, noindex = false } = Astro.props;
 const pageTitle = title ? `${title} · ${SITE.name}` : SITE.name;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+// Same-origin pages only; never the editor, its API, assets or the feed.
+const pages = { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin', '/admin/*', '/api/*', '/_astro/*', '/rss.xml'] } }] };
+const speculation = JSON.stringify({
+  prefetch: [{ where: pages, eagerness: 'immediate' }],
+  prerender: [{ where: pages, eagerness: 'moderate' }],
+});
 ---
 <!doctype html>
 <html lang="en">
@@ -28,6 +38,32 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:type" content="website" />
+    <link rel="preload" href={sansFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoFont} as="font" type="font/woff2" crossorigin />
+    {/*
+      Instant navigation. Browsers that support speculation rules (Chrome, Edge)
+      fetch every page linked from this one as soon as it loads, and fully
+      render the page under the pointer (hover, or touch on phones) so the click
+      shows it at once. Elsewhere, a tiny fallback fetches a page on hover/touch
+      into the browser cache (pages are served stale-while-revalidate, see public/_headers).
+      The editor and its API are left out.
+    */}
+    <script type="speculationrules" is:inline set:html={speculation} />
+    <script is:inline>
+      if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'))) {
+        var seen = new Set();
+        var warm = function (e) {
+          var a = e.target.closest && e.target.closest('a[href]');
+          if (!a || a.origin !== location.origin || seen.has(a.pathname)) return;
+          if (/^\/(admin|api|_astro)(\/|$)|\.[a-z0-9]+$/i.test(a.pathname) || a.pathname === location.pathname) return;
+          seen.add(a.pathname);
+          fetch(a.pathname, { priority: 'low' }).catch(function () {});
+        };
+        addEventListener('pointerover', warm, { passive: true });
+        addEventListener('touchstart', warm, { passive: true });
+        addEventListener('focusin', warm);
+      }
+    </script>
   </head>
   <body>
     <div class="site">
