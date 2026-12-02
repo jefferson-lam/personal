@@ -16,6 +16,15 @@
   "vars": {
     "GITHUB_REPO": "jefferson-lam/personal",
     "GITHUB_BRANCH": "main"
+  },
+  // Branch and pull request previews (`wrangler preview` in Workers Builds).
+  // Previews have none of the editor's secrets, so /admin refuses everyone
+  // there; the branch below doesn't exist, so a preview could never write to main.
+  "previews": {
+    "vars": {
+      "GITHUB_REPO": "jefferson-lam/personal",
+      "GITHUB_BRANCH": "editor-preview"
+    }
   }
   // Secrets (set in the dashboard, never here): GITHUB_TOKEN, ACCESS_TEAM_DOMAIN,
   // ACCESS_AUD and optionally OWNER_EMAIL. See README → "Editor".
