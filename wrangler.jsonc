@@ -1,6 +1,7 @@
 {
   // Cloudflare Workers config: serve the static Astro build from dist/,
-  // plus a small Worker for the owner-only editor at /admin (see README).
+  // plus a small Worker for the owner-only editor at /admin and the
+  // newsletter (see README).
   // "name" must match the Worker's name in the Cloudflare dashboard.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "personal",
@@ -10,20 +11,39 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // Only these paths go through the Worker (and its owner check) first.
-    "run_worker_first": ["/admin", "/admin/*", "/api/*"]
+    // Only these paths go through the Worker first. /admin and /api are
+    // owner-only; /newsletter is the public sign-up, confirm and unsubscribe.
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/newsletter", "/newsletter/*"]
   },
   "vars": {
     "GITHUB_REPO": "jefferson-lam/personal",
-    "GITHUB_BRANCH": "main"
+    "GITHUB_BRANCH": "main",
+    "SITE_URL": "https://jeffersonlam.me",
+    // The newsletter sends from this address. Its domain must be onboarded in
+    // Email Service → Email Sending (README → "Newsletter").
+    "NEWSLETTER_FROM_EMAIL": "newsletter@jeffersonlam.me",
+    "NEWSLETTER_FROM_NAME": "Jefferson Lam"
   },
+  // Newsletter subscribers. Created automatically by the first deploy (by name),
+  // or connected to an existing database called "newsletter".
+  "d1_databases": [{ "binding": "NEWSLETTER_DB", "database_name": "newsletter" }],
+  // Newsletter sends go through this queue in batches of 25 recipients.
+  "queues": {
+    "producers": [{ "binding": "NEWSLETTER_QUEUE", "queue": "newsletter" }],
+    "consumers": [{ "queue": "newsletter", "max_batch_size": 2, "max_batch_timeout": 5, "max_concurrency": 1, "max_retries": 30 }]
+  },
+  // Cloudflare Email Sending.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["newsletter@jeffersonlam.me"] }],
   // Branch and pull request previews (`wrangler preview` in Workers Builds).
   // Previews have none of the editor's secrets, so /admin refuses everyone
   // there; the branch below doesn't exist, so a preview could never write to main.
+  // Previews also get no newsletter database, queue or email binding, so they
+  // can't touch real subscribers or send anything.
   "previews": {
     "vars": {
       "GITHUB_REPO": "jefferson-lam/personal",
-      "GITHUB_BRANCH": "editor-preview"
+      "GITHUB_BRANCH": "editor-preview",
+      "SITE_URL": "https://jeffersonlam.me"
     }
   }
   // Secrets (set in the dashboard, never here): GITHUB_TOKEN, ACCESS_TEAM_DOMAIN,
