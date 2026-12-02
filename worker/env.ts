@@ -1,0 +1,17 @@
+export interface Env {
+  ASSETS: Fetcher;
+  /** "owner/name" of this repository. Set in wrangler.jsonc. */
+  GITHUB_REPO: string;
+  /** Branch the editor commits to. Pushing to it deploys the site. */
+  GITHUB_BRANCH: string;
+  /** Secret. Fine-grained GitHub token with Contents: read and write on this repo. */
+  GITHUB_TOKEN?: string;
+  /** Secret. Your Zero Trust team domain, e.g. "myteam.cloudflareaccess.com". */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** Secret. The Access application's Audience (AUD) tag. */
+  ACCESS_AUD?: string;
+  /** Secret, optional. Comma-separated emails allowed in, checked on top of Access. */
+  OWNER_EMAIL?: string;
+  /** Local development only (.dev.vars). Skips the Access check on localhost. */
+  DEV_SKIP_AUTH?: string;
+}

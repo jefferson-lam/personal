@@ -1,11 +1,22 @@
 {
-  // Cloudflare Workers config: serve the static Astro build from dist/.
+  // Cloudflare Workers config: serve the static Astro build from dist/,
+  // plus a small Worker for the owner-only editor at /admin (see README).
   // "name" must match the Worker's name in the Cloudflare dashboard.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "personal",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Only these paths go through the Worker (and its owner check) first.
+    "run_worker_first": ["/admin", "/admin/*", "/api/*"]
+  },
+  "vars": {
+    "GITHUB_REPO": "jefferson-lam/personal",
+    "GITHUB_BRANCH": "main"
   }
+  // Secrets (set in the dashboard, never here): GITHUB_TOKEN, ACCESS_TEAM_DOMAIN,
+  // ACCESS_AUD and optionally OWNER_EMAIL. See README → "Editor".
 }
