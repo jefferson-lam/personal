@@ -1,0 +1,512 @@
+---
+// The owner-only editor. The Worker checks who you are before this page or
+// its API is served (worker/auth.ts), and saving commits to GitHub, which
+// redeploys the site.
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Editor" noindex>
+  <div data-view="loading"><p class="sub">Loading…</p></div>
+
+  <div data-view="list" hidden>
+    <h1>Editor</h1>
+    <p class="date" data-who></p>
+    <div class="ed-actions">
+      <a href="#/new" class="ul">New post</a>
+      <a href="/" class="ed-muted">View site</a>
+    </div>
+    <div class="wl ed-list" data-list></div>
+  </div>
+
+  <form data-view="edit" hidden autocomplete="off" novalidate>
+    <input class="ed-title" name="title" placeholder="Title" aria-label="Title" required />
+    <div class="ed-meta">
+      <label><span>Date</span><input type="date" name="date" required /></label>
+      <label class="ed-slug"><span>Address</span><span class="ed-path">/writing/<input name="slug" placeholder="my-post" spellcheck="false" />/</span></label>
+      <label class="ed-check"><input type="checkbox" name="draft" /><span>Draft, hidden from the site</span></label>
+    </div>
+    <input class="ed-field" name="description" placeholder="One line that shows under the title on the home page" aria-label="Description" />
+
+    <section class="ed-sec">
+      <div class="ed-sec-head">
+        <h2>Text</h2>
+        <div class="ed-tools">
+          <button type="button" class="ed-link" data-insert-image>Insert image</button>
+          <button type="button" class="ed-link" data-preview aria-pressed="false">Preview</button>
+        </div>
+      </div>
+      <textarea name="body" class="ed-body" placeholder="Write here. Markdown works: **bold**, _italic_, [links](https://…), ## headings." spellcheck="true"></textarea>
+      <div class="prose ed-preview" data-preview-out hidden></div>
+    </section>
+
+    <section class="ed-sec">
+      <div class="ed-sec-head">
+        <h2>Photos</h2>
+        <div class="ed-tools"><button type="button" class="ed-link" data-add-photos>Add photos</button></div>
+      </div>
+      <p class="ed-hint" data-photo-hint>Shown as a full-width grid below the text, like Stuff. Leave empty for a regular post. You can also drop photos anywhere on this page.</p>
+      <div class="ed-photos" data-photos></div>
+    </section>
+
+    <div class="ed-foot">
+      <button type="submit" class="ed-btn" data-save>Save</button>
+      <button type="button" class="ed-link ed-danger" data-delete hidden>Delete</button>
+      <span class="ed-status" data-status role="status"></span>
+    </div>
+  </form>
+
+  <input type="file" accept="image/*" multiple hidden data-file-photos />
+  <input type="file" accept="image/*" hidden data-file-inline />
+  <div class="ed-drop" data-drop hidden>Drop to add photos</div>
+</Base>
+
+<style is:global>
+  .ed-actions { display: flex; gap: 20px; margin-top: 28px; font-size: 14px; }
+  .ed-muted { color: var(--muted); text-decoration: none; }
+  .ed-muted:hover { color: var(--fg); }
+  .ed-list { margin-top: 28px; }
+  .ed-list .k.warn { color: var(--muted); }
+  .ed-empty { color: var(--muted); border-top: 1px solid var(--line); padding: 12px 0; margin: 0; }
+
+  .ed-title, .ed-field, .ed-meta input:not([type="checkbox"]) {
+    font: inherit; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; padding: 6px 0; outline: none; transition: border-color .2s;
+  }
+  .ed-title:focus, .ed-field:focus, .ed-meta input:focus { border-color: var(--fg); }
+  .ed-title { width: 100%; font-weight: 500; }
+  .ed-field { width: 100%; margin-top: 10px; }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  .ed-meta { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: end; margin-top: 18px; font-size: 13px; }
+  .ed-meta label { display: grid; gap: 2px; color: var(--muted); font-size: 12px; }
+  .ed-meta input[type="date"] { font-family: var(--mono); font-size: 12px; min-width: 130px; }
+  .ed-path { font-family: var(--mono); font-size: 12px; color: var(--muted); display: flex; align-items: baseline; }
+  .ed-path input { font-family: var(--mono) !important; font-size: 12px !important; color: var(--fg); width: 24ch; max-width: 50vw; }
+  .ed-meta .ed-check { display: flex; gap: 8px; align-items: center; padding-bottom: 7px; cursor: pointer; }
+  .ed-check input { accent-color: var(--fg); margin: 0; }
+
+  .ed-sec { margin-top: 44px; }
+  .ed-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+  .ed-sec h2 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0; }
+  .ed-tools { display: flex; gap: 16px; }
+  .ed-link { font: inherit; font-size: 12px; background: none; border: 0; padding: 2px 0; color: var(--muted); cursor: pointer; }
+  .ed-link:hover, .ed-link[aria-pressed="true"] { color: var(--fg); }
+  .ed-link:disabled { opacity: .5; cursor: default; }
+  .ed-danger:hover { color: #9a3b2e; }
+  .ed-hint { color: var(--faint); font-size: 12px; margin: 0 0 12px; }
+
+  .ed-body {
+    display: block; width: 100%; min-height: 320px; resize: vertical; font: inherit; line-height: 1.75; color: var(--fg);
+    background: rgba(255, 255, 255, .28); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; outline: none;
+    transition: border-color .2s;
+  }
+  .ed-body:focus { border-color: var(--link-line); }
+  .ed-preview { margin-top: 0; min-height: 320px; border: 1px dashed var(--line); border-radius: 6px; padding: 14px 16px; max-width: none; }
+
+  .ed-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 10px; }
+  .ed-photo { display: grid; gap: 6px; }
+  .ed-photo .th { position: relative; aspect-ratio: 1; border-radius: 3px; overflow: hidden; background: var(--panel); }
+  .ed-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .ed-photo .ctl { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; padding: 18px 6px 4px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .45)); opacity: 0; transition: opacity .2s; }
+  .ed-photo:hover .ctl, .ed-photo:focus-within .ctl { opacity: 1; }
+  .ed-photo .ctl button { background: none; border: 0; color: #fff; font: inherit; font-size: 13px; cursor: pointer; padding: 2px 6px; }
+  .ed-photo .new { position: absolute; top: 6px; left: 6px; font-family: var(--mono); font-size: 10px; color: #fff; background: rgba(0,0,0,.35); border-radius: 2px; padding: 0 4px; }
+  .ed-photo input { font: inherit; font-family: var(--mono); font-size: 11px; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 3px 0; outline: none; width: 100%; }
+  .ed-photo input:focus { border-color: var(--fg); }
+
+  .ed-foot { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .ed-btn { font: inherit; font-size: 13px; color: var(--bg); background: var(--fg); border: 0; border-radius: 4px; padding: 6px 16px; cursor: pointer; }
+  .ed-btn:disabled { opacity: .5; cursor: default; }
+  .ed-status { color: var(--muted); font-size: 12px; }
+  .ed-status.err { color: #9a3b2e; }
+  .ed-status a { color: inherit; }
+
+  .ed-drop { position: fixed; inset: 12px; z-index: 30; border: 1px dashed var(--muted); border-radius: 10px; background: rgba(239, 235, 228, .9);
+    display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+  @media (max-width: 720px) {
+    .ed-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ed-photo .ctl { opacity: 1; }
+  }
+</style>
+
+<script>
+  import { marked } from 'marked';
+
+  type Photo = { src: string; caption?: string };
+  type Post = { file: string; sha: string; dir: string; slug: string; images: string[]; data: Record<string, any>; body: string };
+  type Item = { file: string; title: string; date: string; draft: boolean; photos: number; live: boolean };
+
+  const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
+  const views = document.querySelectorAll<HTMLElement>('[data-view]');
+  const form = $<HTMLFormElement>('[data-view="edit"]');
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const body = field('body') as unknown as HTMLTextAreaElement;
+  const rail = $('.rail');
+  const status = $('[data-status]');
+
+  const MAX_EDGE = 2400; // longest side of uploaded photos, in pixels
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const slugify = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+  async function api<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(path, { credentials: 'same-origin', ...init });
+    const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+    return data as T;
+  }
+
+  function show(name: string) {
+    views.forEach((v) => (v.hidden = v.dataset.view !== name));
+    rail.innerHTML = name === 'edit' ? '<a class="back" href="#/" aria-label="Back to Editor" title="Editor">←</a>' : '';
+  }
+  function setStatus(html: string, error = false) {
+    status.innerHTML = html;
+    status.classList.toggle('err', error);
+  }
+
+  // ---------- State of the post being edited ----------
+  let post: Post | null = null; // null = new post
+  let photos: Photo[] = [];
+  let existing = new Set<string>(); // image files already in the post's folder
+  const pending = new Map<string, { blob: Blob; url: string }>(); // new images, by file name
+  let removed = new Set<string>();
+  let slugTouched = false;
+  let dirty = false;
+  let busy = false;
+
+  const draftKey = () => `editor-draft:${post?.file ?? 'new'}`;
+  const readForm = () => ({
+    title: field('title').value, date: field('date').value, slug: field('slug').value,
+    description: field('description').value, draft: field('draft').checked, body: body.value,
+  });
+  function fillForm(v: Partial<ReturnType<typeof readForm>>) {
+    field('title').value = v.title ?? '';
+    field('date').value = v.date ?? today();
+    field('slug').value = v.slug ?? '';
+    field('description').value = v.description ?? '';
+    field('draft').checked = Boolean(v.draft);
+    body.value = v.body ?? '';
+  }
+  function markDirty() {
+    dirty = true;
+    try { localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), sha: post?.sha ?? null, form: readForm(), photos })); } catch {}
+  }
+  function clearLocalDraft() { try { localStorage.removeItem(draftKey()); } catch {} }
+
+  // Where an image reference in the text points, for previews and thumbnails.
+  function imageUrl(ref: string): string {
+    const name = ref.replace(/^\.\//, '');
+    if (ref.startsWith('./') && pending.has(name)) return pending.get(name)!.url;
+    if (!/^\.\.?\//.test(ref)) return ref;
+    const base = (post?.dir ?? '').split('/').filter(Boolean);
+    if (!post?.dir && post) base.push(...post.file.split('/').slice(0, -1));
+    for (const seg of ref.split('/')) { if (seg === '..') base.pop(); else if (seg !== '.') base.push(seg); }
+    return `/api/image?path=${encodeURIComponent(base.join('/'))}`;
+  }
+
+  // ---------- List ----------
+  async function openList() {
+    show('loading');
+    try {
+      const [session, items] = await Promise.all([
+        api<{ email: string }>('/api/session'),
+        api<Item[]>('/api/posts'),
+      ]);
+      $('[data-who]').textContent = `Signed in as ${session.email}`;
+      const list = $('[data-list]');
+      if (!items.length) {
+        list.innerHTML = '<p class="ed-empty">Nothing yet.</p>';
+      } else {
+        const years = new Map<string, Item[]>();
+        for (const it of items) { const y = it.date.slice(0, 4) || '—'; years.set(y, [...(years.get(y) ?? []), it]); }
+        list.innerHTML = [...years].map(([y, its]) => `
+          <div class="yr-g"><span class="yr">${esc(y)}</span><div class="ents">${its.map((it) => `
+            <a class="ent" href="#/edit/${encodeURIComponent(it.file)}">
+              <span class="t">${esc(it.title)}${it.photos ? '<span class="k">photos</span>' : ''}${it.draft ? '<span class="k">draft</span>' : ''}${it.live ? '' : '<span class="k warn">deploying</span>'}</span>
+              <span class="dt">${esc(it.date.slice(5).replace('-', '/'))}</span>
+            </a>`).join('')}</div></div>`).join('');
+      }
+      show('list');
+    } catch (e) {
+      $('[data-view="loading"]').innerHTML = `<p class="sub">${esc((e as Error).message)}</p>`;
+    }
+  }
+
+  // ---------- Editor ----------
+  async function openEditor(file: string | null) {
+    show('loading');
+    pending.forEach((p) => URL.revokeObjectURL(p.url));
+    pending.clear();
+    removed = new Set();
+    setStatus('');
+    togglePreview(false);
+    try {
+      post = file ? await api<Post>(`/api/post?file=${encodeURIComponent(file)}`) : null;
+    } catch (e) {
+      $('[data-view="loading"]').innerHTML = `<p class="sub">${esc((e as Error).message)} <a href="#/" class="ul">Back</a></p>`;
+      return;
+    }
+    existing = new Set(post?.images ?? []);
+    photos = ((post?.data.photos as Photo[]) ?? []).map((p) => ({ src: p.src, caption: p.caption ?? '' }));
+    fillForm(post ? { ...post.data, slug: post.slug, body: post.body } as any : { date: today() });
+    slugTouched = Boolean(post);
+    $('[data-delete]').hidden = !post;
+    dirty = false;
+
+    // Offer back anything typed but not saved last time.
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey()) ?? 'null');
+      if (saved && saved.sha === (post?.sha ?? null) && JSON.stringify(saved.form) !== JSON.stringify(readForm())) {
+        const when = new Date(saved.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        setStatus(`Unsaved changes from ${esc(when)}. <button type="button" class="ed-link" data-restore>Restore</button> · <button type="button" class="ed-link" data-discard>Discard</button>`);
+        $('[data-restore]').onclick = () => { fillForm(saved.form); photos = saved.photos ?? photos; slugTouched = true; renderPhotos(); dirty = true; setStatus('Restored. Photos you had added need adding again.'); };
+        $('[data-discard]').onclick = () => { clearLocalDraft(); setStatus(''); };
+      }
+    } catch {}
+
+    renderPhotos();
+    show('edit');
+    if (!post) field('title').focus();
+    autosize();
+  }
+
+  function renderPhotos() {
+    const box = $('[data-photos]');
+    $('[data-photo-hint]').hidden = photos.length > 0;
+    box.innerHTML = photos.map((p, i) => `
+      <div class="ed-photo" data-i="${i}">
+        <div class="th">
+          <img src="${esc(imageUrl(p.src))}" alt="" loading="lazy" />
+          ${pending.has(p.src.replace(/^\.\//, '')) ? '<span class="new">new</span>' : ''}
+          <div class="ctl">
+            <span><button type="button" data-move="-1" aria-label="Move earlier">←</button><button type="button" data-move="1" aria-label="Move later">→</button></span>
+            <button type="button" data-remove aria-label="Remove photo">×</button>
+          </div>
+        </div>
+        <input value="${esc(p.caption ?? '')}" placeholder="Caption" aria-label="Caption" data-caption />
+      </div>`).join('');
+  }
+
+  $('[data-photos]').addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button');
+    const card = btn?.closest<HTMLElement>('.ed-photo');
+    if (!btn || !card) return;
+    const i = Number(card.dataset.i);
+    if (btn.dataset.move) {
+      const j = i + Number(btn.dataset.move);
+      if (j < 0 || j >= photos.length) return;
+      [photos[i], photos[j]] = [photos[j], photos[i]];
+    } else if (btn.hasAttribute('data-remove')) {
+      const [p] = photos.splice(i, 1);
+      const name = p.src.replace(/^\.\//, '');
+      if (p.src.startsWith('./') && existing.has(name)) removed.add(name);
+    }
+    markDirty();
+    renderPhotos();
+  });
+  $('[data-photos]').addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement;
+    const card = input.closest<HTMLElement>('.ed-photo');
+    if (!card) return;
+    photos[Number(card.dataset.i)].caption = input.value;
+    markDirty();
+  });
+
+  // ---------- Images: shrink in the browser, then keep until Save ----------
+  function uniqueName(file: File, type: string) {
+    const ext = type === 'image/png' ? 'png' : type === 'image/gif' ? 'gif' : 'jpg';
+    const base = slugify(file.name.replace(/\.[^.]+$/, '')) || 'photo';
+    let name = `${base}.${ext}`;
+    for (let n = 2; existing.has(name) || pending.has(name); n++) name = `${base}-${n}.${ext}`;
+    return name;
+  }
+
+  async function prepare(file: File): Promise<{ name: string; blob: Blob }> {
+    if (file.type === 'image/gif') return { name: uniqueName(file, file.type), blob: file }; // keep animation
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      throw new Error(`Couldn't read ${file.name}. Try a JPEG or PNG.`);
+    }
+    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    // Re-encoding also drops EXIF data, including GPS location.
+    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Could not encode image'))), type, 0.86));
+    return { name: uniqueName(file, type), blob };
+  }
+
+  async function addImages(files: File[]): Promise<string[]> {
+    const names: string[] = [];
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    for (const [i, f] of imgs.entries()) {
+      setStatus(`Preparing ${i + 1} of ${imgs.length}…`);
+      try {
+        const { name, blob } = await prepare(f);
+        pending.set(name, { blob, url: URL.createObjectURL(blob) });
+        names.push(name);
+      } catch (e) {
+        setStatus(esc((e as Error).message), true);
+        return names;
+      }
+    }
+    setStatus(names.length ? `Added ${names.length} image${names.length > 1 ? 's' : ''}. Save to publish.` : '');
+    return names;
+  }
+
+  async function addPhotos(files: File[]) {
+    const names = await addImages(files);
+    photos.push(...names.map((n) => ({ src: `./${n}`, caption: '' })));
+    if (names.length) { markDirty(); renderPhotos(); }
+  }
+
+  const photoInput = $<HTMLInputElement>('[data-file-photos]');
+  const inlineInput = $<HTMLInputElement>('[data-file-inline]');
+  $('[data-add-photos]').onclick = () => photoInput.click();
+  photoInput.onchange = () => { addPhotos([...(photoInput.files ?? [])]); photoInput.value = ''; };
+
+  $('[data-insert-image]').onclick = () => inlineInput.click();
+  inlineInput.onchange = async () => {
+    const [name] = await addImages([...(inlineInput.files ?? [])]);
+    inlineInput.value = '';
+    if (!name) return;
+    const at = body.selectionStart ?? body.value.length;
+    const before = body.value.slice(0, at);
+    const md = `${before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : ''}![](./${name})\n\n`;
+    body.setRangeText(md, at, body.selectionEnd ?? at, 'end');
+    body.focus();
+    markDirty();
+    autosize();
+  };
+
+  // Drag photos anywhere onto the editor to add them to the grid.
+  const drop = $('[data-drop]');
+  let dragDepth = 0;
+  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!form.hidden && hasFiles(e)) { dragDepth++; drop.hidden = false; } });
+  window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; drop.hidden = true; } });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0; drop.hidden = true;
+    if (!form.hidden) addPhotos([...(e.dataTransfer?.files ?? [])]);
+  });
+
+  // ---------- Text ----------
+  function autosize() {
+    body.style.height = 'auto';
+    body.style.height = `${Math.max(320, body.scrollHeight + 2)}px`;
+  }
+  body.addEventListener('input', autosize);
+
+  const previewBtn = $('[data-preview]');
+  const previewOut = $('[data-preview-out]');
+  function togglePreview(on: boolean) {
+    previewBtn.setAttribute('aria-pressed', String(on));
+    previewBtn.textContent = on ? 'Edit' : 'Preview';
+    body.hidden = on;
+    previewOut.hidden = !on;
+    if (on) {
+      previewOut.innerHTML = marked.parse(body.value || '_Nothing written yet._', { async: false }) as string;
+      previewOut.querySelectorAll('img').forEach((img) => (img.src = imageUrl(img.getAttribute('src') ?? '')));
+    }
+  }
+  previewBtn.onclick = () => togglePreview(previewBtn.getAttribute('aria-pressed') !== 'true');
+
+  form.addEventListener('input', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.hasAttribute('data-caption')) return;
+    if (t === field('slug')) slugTouched = true;
+    if (t === field('title') && !slugTouched) field('slug').value = slugify(field('title').value);
+    markDirty();
+  });
+
+  // ---------- Save / delete ----------
+  function referenced(name: string) {
+    return photos.some((p) => p.src === `./${name}`) || body.value.includes(`./${name}`);
+  }
+
+  async function save() {
+    if (busy) return;
+    const v = readForm();
+    v.slug = slugify(v.slug) || slugify(v.title);
+    field('slug').value = v.slug;
+    if (!v.title.trim()) { setStatus('Give it a title.', true); field('title').focus(); return; }
+    if (!v.slug) { setStatus('Give it an address.', true); field('slug').focus(); return; }
+
+    const uploads = [...pending].filter(([name]) => referenced(name));
+    const fd = new FormData();
+    fd.set('meta', JSON.stringify({
+      ...v, file: post?.file, sha: post?.sha,
+      photos: photos.map((p) => ({ src: p.src, caption: p.caption ?? '' })),
+      remove: [...removed],
+    }));
+    for (const [name, p] of uploads) fd.append('upload', new File([p.blob], name, { type: p.blob.type }));
+
+    busy = true;
+    $<HTMLButtonElement>('[data-save]').disabled = true;
+    setStatus(uploads.length ? `Uploading ${uploads.length} image${uploads.length > 1 ? 's' : ''}…` : 'Saving…');
+    try {
+      const res = await api<{ file: string; url: string; commit: string }>('/api/save', { method: 'POST', body: fd });
+      clearLocalDraft();
+      dirty = false;
+      const live = v.draft ? 'Saved as a draft.' : `Saved. Live at <a href="${esc(res.url)}">${esc(res.url)}</a> in a minute or two.`;
+      if (location.hash !== `#/edit/${encodeURIComponent(res.file)}`) {
+        suppressHash = true;
+        location.hash = `#/edit/${encodeURIComponent(res.file)}`;
+      }
+      await openEditor(res.file);
+      setStatus(`${live} <a href="${esc(res.commit)}" target="_blank" rel="noopener">Commit</a>`);
+    } catch (e) {
+      setStatus(esc((e as Error).message), true);
+    } finally {
+      busy = false;
+      $<HTMLButtonElement>('[data-save]').disabled = false;
+    }
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && !form.hidden) { e.preventDefault(); save(); }
+  });
+
+  $('[data-delete]').onclick = async () => {
+    if (!post || busy) return;
+    const n = post.dir ? ` and its ${existing.size} image${existing.size === 1 ? '' : 's'}` : '';
+    if (!confirm(`Delete "${post.data.title}"${n} from the site? You can get it back from GitHub history.`)) return;
+    busy = true;
+    setStatus('Deleting…');
+    try {
+      await api('/api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: post.file, sha: post.sha }) });
+      clearLocalDraft();
+      dirty = false;
+      location.hash = '#/';
+    } catch (e) {
+      setStatus(esc((e as Error).message), true);
+    } finally {
+      busy = false;
+    }
+  };
+
+  // ---------- Routing ----------
+  let suppressHash = false;
+  let lastHash = location.hash;
+  function route() {
+    if (suppressHash) { suppressHash = false; lastHash = location.hash; return; }
+    if (dirty && !confirm('Leave without saving?')) { suppressHash = true; location.hash = lastHash; return; }
+    dirty = false;
+    lastHash = location.hash;
+    const h = location.hash.replace(/^#/, '');
+    if (h === '/new') openEditor(null);
+    else if (h.startsWith('/edit/')) openEditor(decodeURIComponent(h.slice(6)));
+    else openList();
+  }
+  window.addEventListener('hashchange', route);
+  window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+  route();
+</script>
