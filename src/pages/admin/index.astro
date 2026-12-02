@@ -5,6 +5,10 @@
 import Base from '../../layouts/Base.astro';
 ---
 <Base title="Editor" noindex>
+  {/* Ask for the list right away, before the editor's script has even loaded. */}
+  <script is:inline>
+    window.__editorBoot = { '/api/session': fetch('/api/session', { credentials: 'same-origin' }), '/api/posts': fetch('/api/posts', { credentials: 'same-origin' }) };
+  </script>
   <div data-view="loading"><p class="sub">Loading…</p></div>
 
   <div data-view="list" hidden>
@@ -129,10 +133,12 @@ import Base from '../../layouts/Base.astro';
 </style>
 
 <script>
-  import { marked } from 'marked';
+  // The Markdown renderer is only needed for Preview, so it loads in the background.
+  let markedLib: Promise<typeof import('marked')> | null = null;
+  const loadMarked = () => (markedLib ??= import('marked'));
 
   type Photo = { src: string; caption?: string };
-  type Post = { file: string; sha: string; dir: string; slug: string; images: string[]; data: Record<string, any>; body: string };
+  type Post = { file: string; sha: string; dir: string; slug: string; images: string[]; imageShas?: Record<string, string>; data: Record<string, any>; body: string };
   type Item = { file: string; title: string; date: string; draft: boolean; photos: number; live: boolean };
 
   const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -148,8 +154,12 @@ import Base from '../../layouts/Base.astro';
   const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const slugify = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
+  const boot: Record<string, Promise<Response> | undefined> = (window as any).__editorBoot ?? {};
+  setTimeout(() => { for (const k in boot) delete boot[k]; }, 10_000); // only for the first screen
   async function api<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(path, { credentials: 'same-origin', ...init });
+    const early = !init && boot[path];
+    delete boot[path]; // a request started at page load is used once
+    const res = await (early || fetch(path, { credentials: 'same-origin', ...init }));
     const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
     if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
     return data as T;
@@ -201,34 +211,84 @@ import Base from '../../layouts/Base.astro';
     const base = (post?.dir ?? '').split('/').filter(Boolean);
     if (!post?.dir && post) base.push(...post.file.split('/').slice(0, -1));
     for (const seg of ref.split('/')) { if (seg === '..') base.pop(); else if (seg !== '.') base.push(seg); }
-    return `/api/image?path=${encodeURIComponent(base.join('/'))}`;
+    // Photos in the post's own folder are fetched by content id, so they stay cached.
+    const sha = ref.startsWith('./') && !name.includes('/') ? post?.imageShas?.[name] : undefined;
+    return `/api/image?path=${encodeURIComponent(base.join('/'))}${sha ? `&sha=${sha}` : ''}`;
   }
 
+  // ---------- Posts, fetched ahead ----------
+  // Opening a post is instant when it was fetched while you looked at the list:
+  // the newest few are fetched right after the list shows, any other on hover.
+  // Saving checks the post hasn't changed since, so a copy this old is safe.
+  const FRESH_MS = 2 * 60 * 1000;
+  const postCache = new Map<string, { at: number; p: Promise<Post> }>();
+  function loadPost(file: string): Promise<Post> {
+    const hit = postCache.get(file);
+    if (hit && Date.now() - hit.at < FRESH_MS) return hit.p;
+    const p = api<Post>(`/api/post?file=${encodeURIComponent(file)}`);
+    postCache.set(file, { at: Date.now(), p });
+    p.catch(() => postCache.delete(file));
+    return p;
+  }
+  const fileOf = (a: Element | null) => {
+    const href = a?.closest('a.ent')?.getAttribute('href') ?? '';
+    return href.startsWith('#/edit/') ? decodeURIComponent(href.slice(7)) : null;
+  };
+  const warmFromEvent = (e: Event) => { const f = fileOf(e.target as Element); if (f) loadPost(f).catch(() => {}); };
+  const listEl = $('[data-list]');
+  listEl.addEventListener('pointerover', warmFromEvent, { passive: true });
+  listEl.addEventListener('touchstart', warmFromEvent, { passive: true });
+  listEl.addEventListener('focusin', warmFromEvent);
+  function prefetchNewest(items: Item[]) {
+    const queue = items.slice(0, 8).map((it) => it.file);
+    const next = (): Promise<void> | void => {
+      const f = queue.shift();
+      if (f) return loadPost(f).catch(() => {}).then(next);
+    };
+    const go = () => { next(); next(); }; // two at a time
+    'requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 500 }) : setTimeout(go, 50);
+  }
+  const forgetPosts = () => { postCache.clear(); try { localStorage.removeItem(LIST_KEY); } catch {} };
+
   // ---------- List ----------
+  // The last list seen is shown at once, then replaced with the current one.
+  const LIST_KEY = 'editor-list';
+  function renderList(email: string, items: Item[]) {
+    $('[data-who]').textContent = `Signed in as ${email}`;
+    if (!items.length) {
+      listEl.innerHTML = '<p class="ed-empty">Nothing yet.</p>';
+    } else {
+      const years = new Map<string, Item[]>();
+      for (const it of items) { const y = it.date.slice(0, 4) || '—'; years.set(y, [...(years.get(y) ?? []), it]); }
+      listEl.innerHTML = [...years].map(([y, its]) => `
+        <div class="yr-g"><span class="yr">${esc(y)}</span><div class="ents">${its.map((it) => `
+          <a class="ent" href="#/edit/${encodeURIComponent(it.file)}">
+            <span class="t">${esc(it.title)}${it.photos ? '<span class="k">photos</span>' : ''}${it.draft ? '<span class="k">draft</span>' : ''}${it.live ? '' : '<span class="k warn">deploying</span>'}</span>
+            <span class="dt">${esc(it.date.slice(5).replace('-', '/'))}</span>
+          </a>`).join('')}</div></div>`).join('');
+    }
+  }
   async function openList() {
-    show('loading');
+    let shown = false;
+    try {
+      const cached = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null');
+      if (cached?.email && Array.isArray(cached.items)) { renderList(cached.email, cached.items); show('list'); shown = true; }
+    } catch {}
+    if (!shown) show('loading');
     try {
       const [session, items] = await Promise.all([
         api<{ email: string }>('/api/session'),
         api<Item[]>('/api/posts'),
       ]);
-      $('[data-who]').textContent = `Signed in as ${session.email}`;
-      const list = $('[data-list]');
-      if (!items.length) {
-        list.innerHTML = '<p class="ed-empty">Nothing yet.</p>';
-      } else {
-        const years = new Map<string, Item[]>();
-        for (const it of items) { const y = it.date.slice(0, 4) || '—'; years.set(y, [...(years.get(y) ?? []), it]); }
-        list.innerHTML = [...years].map(([y, its]) => `
-          <div class="yr-g"><span class="yr">${esc(y)}</span><div class="ents">${its.map((it) => `
-            <a class="ent" href="#/edit/${encodeURIComponent(it.file)}">
-              <span class="t">${esc(it.title)}${it.photos ? '<span class="k">photos</span>' : ''}${it.draft ? '<span class="k">draft</span>' : ''}${it.live ? '' : '<span class="k warn">deploying</span>'}</span>
-              <span class="dt">${esc(it.date.slice(5).replace('-', '/'))}</span>
-            </a>`).join('')}</div></div>`).join('');
+      if (!$('[data-view="list"]').hidden || !shown) {
+        renderList(session.email, items);
+        show('list');
       }
-      show('list');
+      try { localStorage.setItem(LIST_KEY, JSON.stringify({ email: session.email, items })); } catch {}
+      prefetchNewest(items);
     } catch (e) {
-      $('[data-view="loading"]').innerHTML = `<p class="sub">${esc((e as Error).message)}</p>`;
+      if (shown) $('[data-who]').textContent = `Couldn't refresh: ${(e as Error).message}`;
+      else $('[data-view="loading"]').innerHTML = `<p class="sub">${esc((e as Error).message)}</p>`;
     }
   }
 
@@ -241,7 +301,7 @@ import Base from '../../layouts/Base.astro';
     setStatus('');
     togglePreview(false);
     try {
-      post = file ? await api<Post>(`/api/post?file=${encodeURIComponent(file)}`) : null;
+      post = file ? await loadPost(file) : null;
     } catch (e) {
       $('[data-view="loading"]').innerHTML = `<p class="sub">${esc((e as Error).message)} <a href="#/" class="ul">Back</a></p>`;
       return;
@@ -266,6 +326,7 @@ import Base from '../../layouts/Base.astro';
 
     renderPhotos();
     show('edit');
+    loadMarked();
     if (!post) field('title').focus();
     autosize();
   }
@@ -407,12 +468,13 @@ import Base from '../../layouts/Base.astro';
 
   const previewBtn = $('[data-preview]');
   const previewOut = $('[data-preview-out]');
-  function togglePreview(on: boolean) {
+  async function togglePreview(on: boolean) {
     previewBtn.setAttribute('aria-pressed', String(on));
     previewBtn.textContent = on ? 'Edit' : 'Preview';
     body.hidden = on;
     previewOut.hidden = !on;
     if (on) {
+      const { marked } = await loadMarked();
       previewOut.innerHTML = marked.parse(body.value || '_Nothing written yet._', { async: false }) as string;
       previewOut.querySelectorAll('img').forEach((img) => (img.src = imageUrl(img.getAttribute('src') ?? '')));
     }
@@ -454,6 +516,7 @@ import Base from '../../layouts/Base.astro';
     setStatus(uploads.length ? `Uploading ${uploads.length} image${uploads.length > 1 ? 's' : ''}…` : 'Saving…');
     try {
       const res = await api<{ file: string; url: string; commit: string }>('/api/save', { method: 'POST', body: fd });
+      forgetPosts();
       clearLocalDraft();
       dirty = false;
       const live = v.draft ? 'Saved as a draft.' : `Saved. Live at <a href="${esc(res.url)}">${esc(res.url)}</a> in a minute or two.`;
@@ -483,6 +546,7 @@ import Base from '../../layouts/Base.astro';
     setStatus('Deleting…');
     try {
       await api('/api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: post.file, sha: post.sha }) });
+      forgetPosts();
       clearLocalDraft();
       dirty = false;
       location.hash = '#/';
