@@ -1,0 +1,74 @@
+---
+import Base from '../../layouts/Base.astro';
+
+// Voice memos, newest last. Files live in public/audio.
+// To add one: drop an mp3 in public/audio and add a line here.
+const sounds = [
+  { title: 'WEHHHHHHH', file: '/audio/weh.mp3', length: '0:05', date: '12/02' },
+  { title: 'Voice memo', file: '/audio/memo-2.mp3', length: '0:23', date: '12/02' },
+  { title: 'Short one', file: '/audio/memo-4.mp3', length: '0:01', date: '12/02' },
+];
+---
+<Base title="Sounds" description="Voice memos." back={{ href: '/', label: 'Index' }}>
+  <h1>Sounds</h1>
+  <p class="sub">Voice memos. Press one to play it.</p>
+  <ol class="snd">
+    {sounds.map((s) => (
+      <li>
+        <button class="row" type="button" data-src={s.file} aria-label={`Play ${s.title}`}>
+          <span class="ic" aria-hidden="true"></span>
+          <span class="t">{s.title}</span>
+          <span class="len">{s.length}</span>
+          <span class="bar" aria-hidden="true"></span>
+        </button>
+      </li>
+    ))}
+  </ol>
+</Base>
+
+<style>
+  .snd { list-style: none; margin: 36px 0 0; padding: 0; max-width: 600px; border-top: 1px solid var(--line); }
+  .snd li { border-bottom: 1px solid var(--line); }
+  .row {
+    position: relative; width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 12px; align-items: baseline; padding: 12px 0; background: none; border: 0;
+    font: inherit; color: inherit; text-align: left; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .row .t { transition: color .2s; }
+  .row:hover .t { text-decoration: underline; text-decoration-color: var(--link-line); text-underline-offset: 4px; }
+  .row .len { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Play triangle, or two pause bars while playing. */
+  .ic { width: 8px; height: 9px; align-self: center; background: var(--muted); clip-path: polygon(0 0, 100% 50%, 0 100%); transition: background .2s; }
+  .row:hover .ic { background: var(--fg); }
+  .row.on .ic { background: var(--fg); clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%, 65% 0); }
+  /* Progress: a hairline that fills along the bottom of the row. */
+  .bar { position: absolute; left: 0; bottom: -1px; height: 1px; width: 100%; background: var(--fg); transform: scaleX(var(--p, 0)); transform-origin: left; }
+</style>
+
+<script>
+  const audio = new Audio();
+  audio.preload = 'auto';
+  let current: HTMLButtonElement | null = null;
+
+  const setProgress = (row: HTMLButtonElement | null, p: number) => row?.style.setProperty('--p', String(p));
+  const stop = () => { if (current) { current.classList.remove('on'); setProgress(current, 0); } };
+
+  document.querySelectorAll<HTMLButtonElement>('.snd .row').forEach((row) => {
+    row.addEventListener('click', () => {
+      if (current === row && !audio.paused) { audio.pause(); return; }
+      if (current !== row) { stop(); current = row; audio.src = row.dataset.src!; }
+      else audio.currentTime = audio.ended ? 0 : audio.currentTime;
+      audio.play().catch(() => {});
+    });
+  });
+
+  audio.addEventListener('play', () => current?.classList.add('on'));
+  audio.addEventListener('pause', () => current?.classList.remove('on'));
+  audio.addEventListener('ended', () => { stop(); });
+  const tick = () => {
+    if (current && !audio.paused && audio.duration) setProgress(current, audio.currentTime / audio.duration);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+</script>

@@ -22,7 +22,7 @@ const DENIED = `<!doctype html><meta charset="utf-8"><meta name="robots" content
 <p>This part of the site is only for its owner. <a href="/" style="color:inherit">Back to the site</a></p>`;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     // Newsletter sign-up, confirm and unsubscribe: public, no owner check.
@@ -72,7 +72,7 @@ export default {
         case 'GET /api/post':
           return json(await readPost(gh, url.searchParams.get('file') ?? ''));
         case 'GET /api/image':
-          return await readImage(gh, url.searchParams.get('path') ?? '');
+          return await readImage(gh, url.searchParams.get('path') ?? '', url.searchParams.get('sha'), ctx);
         case 'POST /api/save': {
           const form = await request.formData();
           const meta = JSON.parse(String(form.get('meta') ?? '{}'));

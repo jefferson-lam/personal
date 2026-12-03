@@ -1,2 +1,20 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Pages: show the cached copy at once (back/forward, links fetched on hover),
+# while checking for a newer one in the background. Edits from the editor
+# still appear on the next view after a deploy.
+/
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/writing/*
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/building/*
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/writing
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/building
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/sounds
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/sounds/*
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800

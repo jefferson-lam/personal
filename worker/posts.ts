@@ -64,50 +64,59 @@ function rewriteRefs(body: string, fn: (ref: string) => string) {
 }
 
 export async function listPosts(env: Env, gh: GitHub, origin: string): Promise<ListItem[]> {
-  const head = await gh.head();
-  const tree = await gh.listDir(head.commit, WRITING);
-  // Built with the site, so it lists what is live. Anything newer is read from GitHub.
-  let built: Record<string, { sha: string; title: string; date: string; draft: boolean; photos: number }> = {};
-  try {
-    const res = await env.ASSETS.fetch(new Request(`${origin}/admin/posts.json`));
-    if (res.ok) built = await res.json();
-  } catch {}
+  // The tree at the branch tip and the list built with the site, side by side.
+  const [tree, built] = await Promise.all([
+    gh.listDir(null, WRITING),
+    // Built with the site, so it lists what is live. Anything newer is read from GitHub.
+    env.ASSETS.fetch(new Request(`${origin}/admin/posts.json`))
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({})) as Promise<Record<string, { sha: string; title: string; date: string; draft: boolean; photos: number }>>,
+  ]);
 
-  const items: ListItem[] = [];
   let reads = 0;
-  for (const e of tree) {
-    if (e.type !== 'blob' || !MD.test(e.path)) continue;
-    const b = built[e.path];
-    if (b && b.sha === e.sha) {
-      items.push({ file: e.path, sha: e.sha, title: b.title, date: b.date, draft: b.draft, photos: b.photos, live: true });
-    } else if (reads++ < 25) {
-      const { data } = splitFrontmatter(await gh.readText(e.sha));
-      items.push({
-        file: e.path, sha: e.sha, live: false,
-        title: String(data.title ?? e.path), date: dateString(data.date),
-        draft: data.draft === true, photos: Array.isArray(data.photos) ? data.photos.length : 0,
-      });
-    } else {
-      items.push({ file: e.path, sha: e.sha, title: e.path, date: '', draft: false, photos: 0, live: false });
-    }
-  }
+  const items = await Promise.all(
+    tree
+      .filter((e) => e.type === 'blob' && MD.test(e.path))
+      .map(async (e): Promise<ListItem> => {
+        const b = built[e.path];
+        if (b && b.sha === e.sha) {
+          return { file: e.path, sha: e.sha, title: b.title, date: b.date, draft: b.draft, photos: b.photos, live: true };
+        }
+        if (reads++ < 25) {
+          const { data } = splitFrontmatter(await gh.readText(e.sha));
+          return {
+            file: e.path, sha: e.sha, live: false,
+            title: String(data.title ?? e.path), date: dateString(data.date),
+            draft: data.draft === true, photos: Array.isArray(data.photos) ? data.photos.length : 0,
+          };
+        }
+        return { file: e.path, sha: e.sha, title: e.path, date: '', draft: false, photos: 0, live: false };
+      }),
+  );
   return items.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 }
 
 export async function readPost(gh: GitHub, file: string) {
-  const head = await gh.head();
-  const tree = await gh.listDir(head.commit, WRITING);
-  const entry = tree.find((e) => e.type === 'blob' && e.path === file && MD.test(file));
-  if (!entry) throw bad('That post no longer exists.', 404);
-  const { data, body } = splitFrontmatter(await gh.readText(entry.sha));
+  const gone = () => bad('That post no longer exists.', 404);
+  if (!MD.test(file) || file.split('/').some((s) => s === '' || s === '.' || s === '..')) throw gone();
+  const folder = isFolderPost(file);
   const dir = dirOf(file);
-  // Images that live in this post's own folder (folder posts only).
-  const images = isFolderPost(file)
-    ? tree.filter((e) => e.type === 'blob' && dirOf(e.path) === dir && IMAGE_EXT.test(e.path)).map((e) => e.path.slice(dir.length + 1))
-    : [];
+  // The post and (for folder posts) the folder beside it, fetched together.
+  const [doc, listing] = await Promise.all([
+    gh.readFile(`${WRITING}/${file}`),
+    folder ? gh.listFolder(`${WRITING}/${dir}`) : Promise.resolve([]),
+  ]).catch((e) => {
+    throw e instanceof GitHubError && e.status === 404 ? gone() : e;
+  });
+  const { data, body } = splitFrontmatter(doc.text);
+  // Images that live in this post's own folder, with their blob shas so the
+  // editor's previews can be cached for good.
+  const imageFiles = listing.filter((e) => e.type === 'file' && IMAGE_EXT.test(e.name));
   return {
-    file, sha: entry.sha, dir: isFolderPost(file) ? dir : '', images,
-    slug: isFolderPost(file) ? dir.split('/').pop()! : file.replace(MD, '').split('/').pop()!,
+    file, sha: doc.sha, dir: folder ? dir : '',
+    images: imageFiles.map((e) => e.name),
+    imageShas: Object.fromEntries(imageFiles.map((e) => [e.name, e.sha])),
+    slug: folder ? dir.split('/').pop()! : file.replace(MD, '').split('/').pop()!,
     data: { ...data, date: dateString(data.date) }, body,
   };
 }
@@ -250,13 +259,37 @@ export async function deletePost(gh: GitHub, file: string, sha?: string) {
   return { commit: commit.html_url };
 }
 
-/** Raw image from the repo, for previews of photos that aren't deployed yet. */
-export async function readImage(gh: GitHub, path: string) {
+const IMAGE_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml' };
+const SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * Raw image from the repo, for previews of photos that aren't deployed yet.
+ * With `sha` (the file's blob id, which names its exact bytes) the image is
+ * kept in Cloudflare's edge cache and the browser's cache for good, so a post
+ * reopened in the editor shows its photos at once.
+ */
+export async function readImage(gh: GitHub, path: string, sha: string | null, ctx?: ExecutionContext) {
   if (!IMAGE_EXT.test(path) || path.split('/').some((s) => s === '..' || s === '')) throw bad('Not an image.', 404);
-  const res = await gh.readRaw(`${WRITING}/${path}`);
-  const ext = path.split('.').pop()!.toLowerCase();
-  const type = ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml' } as Record<string, string>)[ext];
-  return new Response(res.body, {
-    headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=300', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' },
+  const type = IMAGE_TYPES[path.split('.').pop()!.toLowerCase()];
+  const headers = (cache: string) => ({
+    'Content-Type': type, 'Cache-Control': cache,
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff',
   });
+  if (!sha || !SHA.test(sha)) {
+    const res = await gh.readRaw(`${WRITING}/${path}`);
+    return new Response(res.body, { headers: headers('private, max-age=300') });
+  }
+  // Keyed by content alone; this host is never served, it only names the entry.
+  const key = new Request(`https://editor-image-cache.invalid/${sha}`);
+  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null;
+  let bytes = await cache?.match(key);
+  if (!bytes) {
+    const res = await gh.readBlobRaw(sha);
+    bytes = new Response(await res.arrayBuffer(), { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    if (cache) {
+      const put = cache.put(key, bytes.clone()).catch(() => {});
+      if (ctx) ctx.waitUntil(put); else await put;
+    }
+  }
+  return new Response(bytes.body, { headers: headers('private, max-age=31536000, immutable') });
 }
