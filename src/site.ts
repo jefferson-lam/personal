@@ -12,6 +12,7 @@ export const SITE = {
   // Footer links. Add { label: 'Email', href: 'mailto:you@example.com' } if you want one.
   links: [
     { label: 'GitHub', href: 'https://github.com/jefferson-lam' },
+    { label: 'Sounds', href: '/sounds/' },
     { label: 'RSS', href: '/rss.xml' },
   ],
   // How many entries each home-page column shows before its "All ..." link.
