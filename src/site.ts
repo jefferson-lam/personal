@@ -13,7 +13,6 @@ export const SITE = {
   links: [
     { label: 'GitHub', href: 'https://github.com/jefferson-lam' },
     { label: 'Newsletter', href: '/newsletter/' },
-    { label: 'Sounds', href: '/sounds/' },
     { label: 'RSS', href: '/rss.xml' },
   ],
   // How many entries each home-page column shows before its "All ..." link.
