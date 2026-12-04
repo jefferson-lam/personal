@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Clock from '../components/Clock.astro';
+import Subscribe from '../components/Subscribe.astro';
 import { SITE } from '../site';
 import { getWriting, getBuilding, isPhotos } from '../lib/content';
 
@@ -35,6 +36,8 @@ const building = (await getBuilding()).slice(0, SITE.homeBuilding);
       <a class="item" href="/writing/"><span class="ul">All writing</span><span class="d">Thoughts and photos.</span></a>
     </div>
   </div>
+
+  <Subscribe />
 
   <footer class="foot">
     {SITE.links.map((l) => <a href={l.href}>{l.label}</a>)}

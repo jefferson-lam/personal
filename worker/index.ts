@@ -1,10 +1,14 @@
-// The site is static files in dist/. This Worker only runs first for /admin
-// and /api (see run_worker_first in wrangler.jsonc); everything else is
-// served straight from the static assets.
+// The site is static files in dist/. This Worker only runs first for /admin,
+// /api and /newsletter (see run_worker_first in wrangler.jsonc); everything
+// else is served straight from the static assets. It also consumes the
+// newsletter's send queue.
 
 import { authenticate } from './auth';
-import type { Env } from './env';
+import type { Env, SendJob } from './env';
 import { GitHub, GitHubError } from './github';
+import { handleAdmin as newsletterAdmin } from './newsletter/admin';
+import { handlePublic as newsletterPublic } from './newsletter/public';
+import { handleQueue as newsletterQueue } from './newsletter/queue';
 import { deletePost, listPosts, readImage, readPost, savePost } from './posts';
 
 const json = (data: unknown, status = 200) =>
@@ -21,6 +25,8 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+    // Newsletter sign-up, confirm and unsubscribe: public, no owner check.
+    if (path === '/newsletter' || path.startsWith('/newsletter/')) return newsletterPublic(request, env, url);
     const isApi = path.startsWith('/api/');
     const isAdmin = path === '/admin' || path.startsWith('/admin/');
     if (!isApi && !isAdmin) return env.ASSETS.fetch(request);
@@ -44,6 +50,15 @@ export default {
     // Writes must come from the editor page itself.
     if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
       return json({ error: 'Bad origin.' }, 403);
+    }
+
+    if (path === '/api/newsletter' || path.startsWith('/api/newsletter/')) {
+      try {
+        return await newsletterAdmin(request, env, path, owner);
+      } catch (e) {
+        console.error(e);
+        return json({ error: e instanceof Error ? e.message : 'Something went wrong.' }, 500);
+      }
     }
 
     try {
@@ -77,4 +92,8 @@ export default {
       return json({ error: e instanceof Error ? e.message : 'Something went wrong.' }, 500);
     }
   },
-} satisfies ExportedHandler<Env>;
+
+  async queue(batch: MessageBatch<SendJob>, env: Env): Promise<void> {
+    await newsletterQueue(batch, env);
+  },
+} satisfies ExportedHandler<Env, SendJob>;

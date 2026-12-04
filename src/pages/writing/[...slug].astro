@@ -2,6 +2,7 @@
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import PhotoGrid from '../../components/PhotoGrid.astro';
+import Subscribe from '../../components/Subscribe.astro';
 import { getWriting, dotted, isPhotos, type Writing } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -12,6 +13,8 @@ const { Content } = await render(entry);
 const photos = entry.data.photos ?? [];
 ---
 <Base title={entry.data.title} description={entry.data.description} back={{ href: '/writing/', label: 'Writing' }} wide={isPhotos(entry)}>
+  {/* The email markers mark what a newsletter issue sends (worker/newsletter/mail.ts). */}
+  <Fragment set:html="<!--email:start-->" />
   {isPhotos(entry) ? (
     <>
       <div class="photos-head">
@@ -31,4 +34,6 @@ const photos = entry.data.photos ?? [];
       <article class="prose"><Content /></article>
     </>
   )}
+  <Fragment set:html="<!--email:end-->" />
+  <div class="post-sub"><Subscribe label="" hint="Get new posts by email." /></div>
 </Base>

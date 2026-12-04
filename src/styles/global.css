@@ -145,3 +145,26 @@ a:hover .ul, a:focus-visible .ul, .ul:hover { border-color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Newsletter sign-up */
+.sub-form { margin-top: 56px; max-width: 520px; }
+.sub-form h2 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 6px; }
+.sub-hint { color: var(--muted); margin: 0 0 10px; }
+.sub-row { display: flex; gap: 16px; align-items: baseline; max-width: 360px; }
+.sub-row input {
+  flex: 1; min-width: 0; font: inherit; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 6px 0; outline: none; transition: border-color .2s;
+}
+.sub-row input:focus { border-color: var(--fg); }
+.sub-row input::placeholder { color: var(--faint); opacity: 1; }
+.sub-row button, .nl-btn {
+  font: inherit; font-size: 13px; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--link-line);
+  padding: 2px 0; cursor: pointer; transition: border-color .2s;
+}
+.sub-row button:hover, .nl-btn:hover { border-color: var(--fg); }
+.sub-row button:disabled { opacity: .5; cursor: default; }
+.sub-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.sub-msg { color: var(--muted); font-size: 12px; margin: 8px 0 0; min-height: 1.65em; }
+.sub-msg.err { color: #9a3b2e; }
+.post-sub { max-width: 540px; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }
+.post-sub .sub-form { margin-top: 0; }
