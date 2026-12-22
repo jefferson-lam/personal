@@ -1,0 +1,58 @@
+---
+// The newsletter page. The Worker (worker/newsletter/public.ts) serves this
+// same page for sign-up, confirm and unsubscribe links, showing one of the
+// blocks below; without the Worker you only ever see the sign-up block.
+import Base from '../../layouts/Base.astro';
+import Subscribe from '../../components/Subscribe.astro';
+import { SITE } from '../../site';
+---
+<Base title="Newsletter" description={`New writing and photos from ${SITE.name}, by email.`} back={{ href: '/', label: 'Home' }}>
+  <h1>Newsletter</h1>
+
+  <div data-state="signup">
+    <p class="lede">New writing and photos, sent by email when I post. No tracking, and one click to leave.</p>
+    <Subscribe label="" hint="" />
+  </div>
+
+  <div data-state="check" hidden>
+    <p class="lede">Almost there. I've sent you an email with a link to confirm.</p>
+    <p class="lede">If it doesn't show up in a few minutes, check your spam folder.</p>
+  </div>
+
+  <form data-state="confirm" method="post" action="/newsletter/confirm" hidden>
+    <p class="lede">One more step: confirm that you want new posts by email.</p>
+    <input type="hidden" name="t" value="" />
+    <p class="nl-act"><button class="nl-btn" type="submit">Confirm subscription</button></p>
+  </form>
+
+  <div data-state="confirmed" hidden>
+    <p class="lede">You're subscribed. Thanks for reading.</p>
+    <p class="nl-act"><a class="ul" href="/writing/">Read the latest</a></p>
+  </div>
+
+  <form data-state="unsubscribe" method="post" action="/newsletter/unsubscribe" hidden>
+    <p class="lede">Stop getting new posts by email?</p>
+    <input type="hidden" name="t" value="" />
+    <p class="nl-act"><button class="nl-btn" type="submit">Unsubscribe</button></p>
+  </form>
+
+  <div data-state="unsubscribed" hidden>
+    <p class="lede">You're unsubscribed, and you won't get any more emails.</p>
+    <p class="lede">Changed your mind? <a class="ul" href="/newsletter/">Sign up again</a>.</p>
+  </div>
+
+  <div data-state="invalid" hidden>
+    <p class="lede">This link has expired or isn't valid anymore.</p>
+    <p class="lede"><a class="ul" href="/newsletter/">Sign up again</a> and you'll get a fresh one.</p>
+  </div>
+
+  <div data-state="error" hidden>
+    <p class="lede" data-message>Something went wrong. Please try again later.</p>
+    <p class="lede"><a class="ul" href="/newsletter/">Back</a></p>
+  </div>
+</Base>
+
+<style>
+  .nl-act { margin: 24px 0 0; }
+  [data-state="signup"] :global(.sub-form) { margin-top: 28px; }
+</style>

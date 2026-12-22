@@ -1,0 +1,43 @@
+---
+// A one-line email sign-up. Works without JavaScript (the Worker answers with
+// the /newsletter/ page); with it, the answer shows inline.
+interface Props { label?: string; hint?: string }
+const { label = 'Newsletter', hint = 'New writing and photos by email, now and then.' } = Astro.props;
+---
+<form class="sub-form" method="post" action="/newsletter/subscribe" data-subscribe>
+  {label && <h2>{label}</h2>}
+  {hint && <p class="sub-hint">{hint}</p>}
+  <div class="sub-row">
+    <input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address" />
+    <button type="submit">Subscribe</button>
+  </div>
+  <!-- Left empty by people; bots tend to fill it in. -->
+  <input class="sub-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+  <p class="sub-msg" role="status" aria-live="polite" data-msg></p>
+</form>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-subscribe]').forEach((form) => {
+    const msg = form.querySelector<HTMLElement>('[data-msg]')!;
+    const button = form.querySelector('button')!;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      msg.classList.remove('err');
+      msg.textContent = 'Sending…';
+      try {
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+        const data = await res.json().catch(() => null);
+        if (!data) throw new Error();
+        msg.textContent = data.message;
+        msg.classList.toggle('err', !data.ok);
+        if (data.ok) form.reset();
+      } catch {
+        msg.textContent = "Couldn't sign you up right now. Please try again later.";
+        msg.classList.add('err');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+</script>

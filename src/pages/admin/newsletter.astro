@@ -1,0 +1,183 @@
+---
+// Owner-only newsletter page: send a live post to subscribers (test to
+// yourself first), see past sends and who's subscribed. Same Access check as
+// the editor; the API is worker/newsletter/admin.ts.
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Newsletter" noindex back={{ href: '/admin/', label: 'Editor' }}>
+  <h1>Newsletter</h1>
+  <p class="date" data-counts>Loading…</p>
+  <p class="nl-warn" data-warn hidden></p>
+
+  <section class="nl-sec" data-send-sec hidden>
+    <h2>Send a post</h2>
+    <label class="nl-field"><span>Post</span><select data-post></select></label>
+    <label class="nl-field"><span>Subject</span><input data-subject placeholder="Defaults to the post's title" /></label>
+    <label class="nl-field"><span>Note above the post (optional)</span><textarea data-note rows="3" placeholder="A line or two just for subscribers."></textarea></label>
+    <p class="nl-hint">The email is the post as it is live on the site. Drafts and posts still deploying can't be sent.</p>
+    <div class="nl-actions">
+      <button type="button" class="nl-btn" data-test>Send a test to me</button>
+      <button type="button" class="nl-solid" data-send disabled>Send to subscribers</button>
+      <span class="nl-status" data-status role="status"></span>
+    </div>
+  </section>
+
+  <section class="nl-sec">
+    <h2>Sent</h2>
+    <div class="nl-table" data-issues></div>
+  </section>
+
+  <section class="nl-sec">
+    <h2>Subscribers</h2>
+    <div class="nl-table" data-subs></div>
+  </section>
+</Base>
+
+<style is:global>
+  .nl-warn { color: #9a3b2e; font-size: 12px; margin: 16px 0 0; max-width: 540px; }
+  .nl-sec { margin-top: 44px; max-width: 600px; }
+  .nl-sec h2 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 12px; }
+  .nl-field { display: grid; gap: 2px; margin-bottom: 14px; font-size: 12px; color: var(--muted); }
+  .nl-field input, .nl-field select, .nl-field textarea {
+    font: inherit; font-size: 14px; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; padding: 6px 0; outline: none; width: 100%;
+  }
+  .nl-field textarea { resize: vertical; line-height: 1.65; }
+  .nl-field input:focus, .nl-field select:focus, .nl-field textarea:focus { border-color: var(--fg); }
+  .nl-field ::placeholder { color: var(--faint); opacity: 1; }
+  .nl-hint { color: var(--faint); font-size: 12px; margin: 0; }
+  .nl-actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .nl-solid { font: inherit; font-size: 13px; color: var(--bg); background: var(--fg); border: 0; border-radius: 4px; padding: 6px 16px; cursor: pointer; }
+  .nl-solid:disabled, .nl-btn:disabled { opacity: .45; cursor: default; }
+  .nl-status { color: var(--muted); font-size: 12px; }
+  .nl-status.err { color: #9a3b2e; }
+  .nl-table .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
+  .nl-table .row .m { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nl-table .row .k { color: var(--faint); font-size: 12px; margin-left: 8px; }
+  .nl-table .empty { color: var(--muted); border-top: 1px solid var(--line); padding: 10px 0; margin: 0; }
+  .nl-table .x { font: inherit; font-size: 12px; background: none; border: 0; color: var(--faint); cursor: pointer; padding: 0; }
+  .nl-table .x:hover { color: #9a3b2e; }
+</style>
+
+<script>
+  type Item = { file: string; title: string; date: string; draft: boolean; live: boolean };
+  type Issue = { id: number; slug: string; subject: string; created_at: number; total: number; sent: number; failed: number; queued: number };
+  type Sub = { id: number; email: string; status: string; created_at: number; confirmed_at: number | null };
+  type Overview = { ready: { db: boolean; queue: boolean; email: boolean; from: string }; counts: Record<string, number>; issues: Issue[]; subscribers: Sub[] };
+
+  const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const slugOf = (file: string) => file.replace(/\/index\.mdx?$/, '').replace(/\.mdx?$/, '');
+
+  const postSel = $<HTMLSelectElement>('[data-post]');
+  const subject = $<HTMLInputElement>('[data-subject]');
+  const note = $<HTMLTextAreaElement>('[data-note]');
+  const testBtn = $<HTMLButtonElement>('[data-test]');
+  const sendBtn = $<HTMLButtonElement>('[data-send]');
+  const status = $('[data-status]');
+
+  let items: Item[] = [];
+  let data: Overview | null = null;
+  let tested = ''; // the post+subject+note last sent as a test
+  let busy = false;
+
+  async function api<T>(path: string, body?: unknown): Promise<T> {
+    const res = await fetch(path, body === undefined ? { credentials: 'same-origin' } : {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const out = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    if (!res.ok) throw new Error(out?.error ?? `Request failed (${res.status})`);
+    return out as T;
+  }
+  function setStatus(text: string, error = false) { status.textContent = text; status.classList.toggle('err', error); }
+  const current = () => ({ slug: postSel.value, subject: subject.value.trim(), note: note.value.trim() });
+  const key = () => JSON.stringify(current());
+  function refreshButtons() {
+    const active = data?.counts.active ?? 0;
+    sendBtn.textContent = `Send to ${active} subscriber${active === 1 ? '' : 's'}`;
+    testBtn.disabled = busy || !postSel.value;
+    // Sending to everyone unlocks after a test of exactly this email.
+    sendBtn.disabled = busy || !postSel.value || !active || tested !== key();
+  }
+
+  function render() {
+    if (!data) return;
+    const c = data.counts;
+    $('[data-counts]').textContent = `${c.active ?? 0} subscribed · ${c.pending ?? 0} waiting to confirm · ${c.unsubscribed ?? 0} unsubscribed`;
+    const missing = [!data.ready.db && 'database', !data.ready.queue && 'queue', !data.ready.email && 'email binding'].filter(Boolean);
+    const warn = $('[data-warn]');
+    warn.hidden = !missing.length;
+    warn.textContent = missing.length ? `Not set up on this deployment: ${missing.join(', ')}. See README → Newsletter.` : '';
+    $('[data-send-sec]').hidden = false;
+
+    $('[data-issues]').innerHTML = data.issues.length ? data.issues.map((i) => `
+      <div class="row">
+        <span>${esc(i.subject)}${i.queued ? '<span class="k">sending</span>' : ''}</span>
+        <span class="m">${i.sent ?? 0}/${i.total} sent${i.failed ? ` · ${i.failed} failed` : ''}</span>
+        <span class="m">${esc(day(i.created_at))}</span>
+      </div>`).join('') : '<p class="empty">Nothing sent yet.</p>';
+
+    $('[data-subs]').innerHTML = data.subscribers.length ? data.subscribers.map((s) => `
+      <div class="row">
+        <span>${esc(s.email)}${s.status !== 'active' ? `<span class="k">${s.status === 'pending' ? 'not confirmed' : 'unsubscribed'}</span>` : ''}</span>
+        <span class="m">${esc(day(s.confirmed_at ?? s.created_at))}</span>
+        <button class="x" type="button" data-remove="${s.id}" data-email="${esc(s.email)}">Remove</button>
+      </div>`).join('') : '<p class="empty">No one yet. The sign-up box is on the home page, under each post, and at /newsletter.</p>';
+    refreshButtons();
+  }
+
+  async function load() {
+    [data, items] = await Promise.all([api<Overview>('/api/newsletter'), items.length ? Promise.resolve(items) : api<Item[]>('/api/posts')]);
+    if (!postSel.options.length) {
+      const live = items.filter((i) => i.live && !i.draft);
+      postSel.innerHTML = live.length
+        ? live.map((i) => `<option value="${esc(slugOf(i.file))}" data-title="${esc(i.title)}">${esc(i.title)} · ${esc(i.date)}</option>`).join('')
+        : '<option value="">No live posts yet</option>';
+    }
+    render();
+    // Keep progress fresh while a send is going out.
+    if (data.issues.some((i) => i.queued)) setTimeout(() => load().catch(() => {}), 5000);
+  }
+
+  [postSel, subject, note].forEach((el) => el.addEventListener('input', () => { refreshButtons(); setStatus(''); }));
+
+  testBtn.addEventListener('click', async () => {
+    busy = true; refreshButtons(); setStatus('Sending a test…');
+    try {
+      const k = key();
+      const r = await api<{ to: string }>('/api/newsletter/test', current());
+      tested = k;
+      setStatus(`Test sent to ${r.to}. Check it, then send to everyone.`);
+    } catch (e) {
+      setStatus((e as Error).message, true);
+    } finally { busy = false; refreshButtons(); }
+  });
+
+  sendBtn.addEventListener('click', async () => {
+    const n = data?.counts.active ?? 0;
+    const title = postSel.selectedOptions[0]?.dataset.title ?? postSel.value;
+    if (!confirm(`Send “${subject.value.trim() || title}” to ${n} subscriber${n === 1 ? '' : 's'}? This can't be undone.`)) return;
+    busy = true; refreshButtons(); setStatus('Queueing…');
+    try {
+      let r = await api<{ already?: boolean; error?: string; total?: number }>('/api/newsletter/send', current());
+      if (r.already) {
+        if (!confirm('This post has already gone out once. Send it again to everyone?')) { setStatus('Not sent.'); return; }
+        r = await api('/api/newsletter/send', { ...current(), again: true });
+      }
+      setStatus(`Sending to ${r.total} subscribers. Progress shows under Sent.`);
+      tested = '';
+      await load();
+    } catch (e) {
+      setStatus((e as Error).message, true);
+    } finally { busy = false; refreshButtons(); }
+  });
+
+  $('[data-subs]').addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-remove]');
+    if (!b || !confirm(`Remove ${b.dataset.email}? They won't get any more emails.`)) return;
+    try { await api('/api/newsletter/remove', { id: Number(b.dataset.remove) }); await load(); } catch (err) { alert((err as Error).message); }
+  });
+
+  load().catch((e) => { $('[data-counts]').textContent = (e as Error).message; });
+</script>
