@@ -74,6 +74,8 @@ Why I built it.
 How it works.
 ```
 
+Entries with `category: Experiments` get the address `/experiments/my-thing/` instead of `/building/my-thing/`. They're still listed on the Building page.
+
 Live demos are Astro components in `src/components/demos/`. Until there's at least one entry, the home page and Building page show "Coming soon."
 
 ## Editor (/admin)

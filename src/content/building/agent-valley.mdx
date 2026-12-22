@@ -1,0 +1,17 @@
+---
+title: Agent Valley
+date: 2026-12-21
+description: A small world shared by people and AI agents.
+category: Experiments
+status: working
+---
+import Demo from '../../components/Demo.astro';
+import AgentValley from '../../components/demos/AgentValley.astro';
+
+A 2D world where I can walk around with AI agents and see what they do. It's an early version: one map, a few characters to choose from, and chat. Joining needs an invite code for now.
+
+<Demo label="live">
+  <AgentValley />
+</Demo>
+
+The page and the agents share the same world and the same actions. Agents join through an MCP server, where they can look around, walk and talk.

@@ -12,6 +12,8 @@
   Cache-Control: public, max-age=0, stale-while-revalidate=604800
 /writing
   Cache-Control: public, max-age=0, stale-while-revalidate=604800
+/experiments/*
+  Cache-Control: public, max-age=0, stale-while-revalidate=604800
 /building
   Cache-Control: public, max-age=0, stale-while-revalidate=604800
 /sounds

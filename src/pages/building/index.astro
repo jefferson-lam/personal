@@ -1,6 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { getBuilding, type Building } from '../../lib/content';
+import { buildingPath, getBuilding, type Building } from '../../lib/content';
 
 const entries = await getBuilding();
 const byCategory = new Map<string, Building[]>();
@@ -15,7 +15,7 @@ for (const e of entries) byCategory.set(e.data.category, [...(byCategory.get(e.d
       <div class="col">
         <h2>{category}</h2>
         {list.map((e) => (
-          <a class="item" href={`/building/${e.id}/`}>
+          <a class="item" href={buildingPath(e)}>
             <span class="ul">{e.data.title}</span>{e.data.status && <span class="status">{e.data.status}</span>}
             <span class="d">{e.data.description}</span>
           </a>
