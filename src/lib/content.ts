@@ -17,6 +17,10 @@ export async function getBuilding(): Promise<Building[]> {
   return (await getCollection('building', visible)).sort(byDateDesc);
 }
 
+// Experiments are listed on the Building page but live at /experiments/.
+export const buildingSection = (e: Building) => (e.data.category === 'Experiments' ? 'experiments' : 'building');
+export const buildingPath = (e: Building) => `/${buildingSection(e)}/${e.id}/`;
+
 export const isPhotos = (e: Writing) => Boolean(e.data.photos?.length);
 
 const pad = (n: number) => String(n).padStart(2, '0');

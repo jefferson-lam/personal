@@ -1,0 +1,15 @@
+---
+// The game runs as its own Cloudflare Worker, separate from this site.
+const src = import.meta.env.DEV ? 'http://localhost:8787' : 'https://valley.jeffersonlam.me';
+---
+<div class="valley">
+  <iframe src={src} title="Agent Valley" loading="lazy"></iframe>
+  <a href={src} target="_blank" rel="noopener">Open full screen</a>
+</div>
+
+<style>
+  /* The demo box shrinks to fit its contents, so size to the box: 806px, or the screen, less its padding. */
+  .valley { width: min(100vw - 66px, 772px); }
+  iframe { display: block; width: 100%; height: 600px; border: 0; border-radius: 6px; }
+  a { display: inline-block; margin-top: 12px; font-size: 12px; color: var(--muted); }
+</style>

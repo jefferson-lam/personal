@@ -1,10 +1,11 @@
 ---
+// Building entries, at /building/… or /experiments/…
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
-import { getBuilding, type Building } from '../../lib/content';
+import { buildingSection, getBuilding, type Building } from '../../lib/content';
 
 export async function getStaticPaths() {
-  return (await getBuilding()).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+  return (await getBuilding()).map((entry) => ({ params: { section: buildingSection(entry), slug: entry.id }, props: { entry } }));
 }
 const { entry } = Astro.props as { entry: Building };
 const { Content } = await render(entry);
